@@ -2,14 +2,14 @@
   "rewrites": [
     {
       "source": "/api/nvidia/:path*",
-      "destination": "https://integrate.api.nvidia.com/:path*"
+      "destination": "/api/nvidia?path=:path*"
     },
     {
       "source": "/api/zerogpt/:path*",
-      "destination": "https://api.zerogpt.com/:path*"
+      "destination": "/api/zerogpt?path=:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

@@ -9,7 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "sonner";
-import { generateSection, stripMarkdown, NVIDIA_API_KEY, NVIDIA_BASE_URL, NVIDIA_MODEL, FALLBACK_MODELS } from "@/lib/ai";
+import { generateSection, stripMarkdown, NVIDIA_BASE_URL, NVIDIA_MODEL, FALLBACK_MODELS } from "@/lib/ai";
 
 type StreamOptions = {
   onDelta: (text: string) => void;
@@ -53,11 +53,6 @@ ${refsCtx}
 
 Write a thorough, well-cited academic literature review. Synthesize across all provided sources. Be analytical, not just descriptive.`;
 
-    if (!NVIDIA_API_KEY) {
-      opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
-      return;
-    }
-
     const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
     let lastError = "Generation failed";
 
@@ -65,7 +60,7 @@ Write a thorough, well-cited academic literature review. Synthesize across all p
       try {
         const resp = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${NVIDIA_API_KEY}` },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model,
             messages: [{ role: "system", content: systemPrompt }, { role: "user", content: prompt }],
@@ -83,8 +78,8 @@ Write a thorough, well-cited academic literature review. Synthesize across all p
 
         if (!resp.ok || !resp.body) {
           const text = await resp.text();
-          if (resp.status === 401 || resp.status === 403) {
-            opts.onError("NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.");
+          if (resp.status === 401 || resp.status === 403 || resp.status === 503) {
+            opts.onError("NVIDIA API key is missing, invalid, or unauthorized. Set a valid NVIDIA_API_KEY in your server environment settings.");
             return;
           }
           try {

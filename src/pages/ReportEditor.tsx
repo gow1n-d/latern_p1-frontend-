@@ -18,7 +18,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { exportReportToPDF, exportReportToWord } from "@/lib/exportReport";
 import MermaidBlock from "@/components/MermaidBlock";
 import { parseDocx, parseMultipleImages } from "@/lib/documentParser";
-import { distributeAssets, NVIDIA_API_KEY, NVIDIA_BASE_URL, NVIDIA_MODEL, FALLBACK_MODELS } from "@/lib/ai";
+import { distributeAssets, NVIDIA_BASE_URL, NVIDIA_MODEL, FALLBACK_MODELS } from "@/lib/ai";
 
 function stripMarkdownReport(text: string): string {
   // Allow markdown tables and mermaid code blocks.
@@ -59,11 +59,6 @@ Do NOT output plain text if a diagram or table would better represent the data.`
     const prompt = `Write the "${params.section}" section for a ${params.templateName} titled: "${params.title}".${metaContext}${ctx}
 Write detailed, professional report content. No meta-commentary or filler. Output only the section content.`;
 
-    if (!NVIDIA_API_KEY) {
-      opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
-      return;
-    }
-
     const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
     let lastError = "Generation failed";
 
@@ -71,7 +66,7 @@ Write detailed, professional report content. No meta-commentary or filler. Outpu
       try {
         const resp = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${NVIDIA_API_KEY}` },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model,
             messages: [{ role: "system", content: systemPrompt }, { role: "user", content: prompt }],
@@ -89,8 +84,8 @@ Write detailed, professional report content. No meta-commentary or filler. Outpu
 
         if (!resp.ok || !resp.body) {
           const text = await resp.text();
-          if (resp.status === 401 || resp.status === 403) {
-            opts.onError("NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.");
+          if (resp.status === 401 || resp.status === 403 || resp.status === 503) {
+            opts.onError("NVIDIA API key is missing, invalid, or unauthorized. Set a valid NVIDIA_API_KEY in your server environment settings.");
             return;
           }
           try {

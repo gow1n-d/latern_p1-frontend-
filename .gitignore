@@ -26,6 +26,12 @@ dist-ssr
 # Decoupled backend
 /backend
 
+# Environment files (keep secrets out of git)
+.env
+.env.local
+.env.*.local
+!.env.example
+
 # MCP config with API keys
 mcp.json
 

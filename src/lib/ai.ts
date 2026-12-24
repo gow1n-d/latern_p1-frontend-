@@ -1,4 +1,5 @@
-export const NVIDIA_API_KEY = import.meta.env.VITE_NVIDIA_API_KEY || "";
+// Keys are injected server-side by Vercel Edge proxies (api/nvidia.js, api/zerogpt.js)
+// or Vite's local dev proxy so secrets are never bundled into browser JavaScript.
 export const NVIDIA_BASE_URL = "/api/nvidia/v1";
 export const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b";
 export const FALLBACK_MODELS = [
@@ -17,14 +18,15 @@ function formatAiHttpError(status: number, rawText: string, fallback: string): s
     const errObj = JSON.parse(rawText);
     const detail = errObj.error?.message || errObj.detail || errObj.title;
     if (status === 401 || status === 403) {
-      return "NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.";
+      return "NVIDIA API key is invalid or unauthorized (403). Please set a valid NVIDIA_API_KEY in your server environment settings.";
     }
+    if (status === 503 && detail) return detail;
     if (detail) return detail;
   } catch {
     // Non-JSON response
   }
   if (status === 401 || status === 403) {
-    return "NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.";
+    return "NVIDIA API key is invalid or unauthorized (403). Please set a valid NVIDIA_API_KEY in your server environment settings.";
   }
   if (status === 404) {
     return "AI endpoint or model not found (404). Check /api/nvidia proxy rewrites and VITE_NVIDIA_MODEL.";
@@ -241,10 +243,6 @@ ${dataSection}`;
 }
 
 async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 2048, systemPrompt?: string) {
-  if (!NVIDIA_API_KEY) {
-    opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
-    return;
-  }
   const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
   let lastError = "Generation failed";
 
@@ -252,7 +250,7 @@ async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 204
     try {
       const resp = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${NVIDIA_API_KEY}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
           messages: [{ role: "system", content: systemPrompt || getAcademicSystemPrompt() }, { role: "user", content: prompt }],
@@ -275,7 +273,7 @@ async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 204
         }
         const text = await resp.text();
         lastError = formatAiHttpError(resp.status, text, lastError);
-        if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+        if (resp.status === 401 || resp.status === 403 || resp.status === 503 || text.trim().startsWith("<!")) {
           opts.onError(lastError);
           return;
         }
@@ -329,9 +327,6 @@ async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 204
 }
 
 async function nvidiaJSON(prompt: string, maxTokens = 1024, modelOverride?: string): Promise<any> {
-  if (!NVIDIA_API_KEY) {
-    throw new Error("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
-  }
   const models = modelOverride 
     ? [modelOverride, NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== modelOverride && m !== NVIDIA_MODEL)]
     : [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
@@ -341,7 +336,7 @@ async function nvidiaJSON(prompt: string, maxTokens = 1024, modelOverride?: stri
     try {
       const resp = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${NVIDIA_API_KEY}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
           messages: [{ role: "system", content: "Respond with valid JSON only. No markdown." }, { role: "user", content: prompt }],
@@ -363,7 +358,7 @@ async function nvidiaJSON(prompt: string, maxTokens = 1024, modelOverride?: stri
         }
         const text = await resp.text();
         lastError = formatAiHttpError(resp.status, text, lastError);
-        if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+        if (resp.status === 401 || resp.status === 403 || resp.status === 503 || text.trim().startsWith("<!")) {
           throw new Error(lastError);
         }
         console.warn(`nvidiaJSON: model ${model} failed (${resp.status}): ${lastError}. Trying next...`);
@@ -606,10 +601,6 @@ export async function humanizeText(
   ) + `\n\nTEXT TO REWRITE:\n"""\n${params.content.slice(0, 3000)}\n"""`;
 
   try {
-    if (!NVIDIA_API_KEY) {
-      opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
-      return;
-    }
     // 1. Fetch full AI generated rewrite (non-streaming with fallback)
     const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
     let rawAiText = "";
@@ -619,7 +610,7 @@ export async function humanizeText(
       try {
         const resp = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${NVIDIA_API_KEY}` },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model,
             messages: [{ role: "user", content: prompt }],
@@ -638,7 +629,7 @@ export async function humanizeText(
         if (!resp.ok) {
           const text = await resp.text();
           lastError = formatAiHttpError(resp.status, text, lastError);
-          if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+          if (resp.status === 401 || resp.status === 403 || resp.status === 503 || text.trim().startsWith("<!")) {
             opts.onError(lastError);
             return;
           }
@@ -747,9 +738,7 @@ export type PlagiarismResult = {
   recommendations: string[];
 };
 
-// ── ZeroGPT AI Detection ──
-const ZEROGPT_API_KEY = import.meta.env.VITE_ZEROGPT_API_KEY || "";
-
+// ── ZeroGPT AI Detection (ApiKey injected server-side by proxy) ──
 type ZeroGPTResponse = {
   success: boolean;
   data?: {
@@ -764,14 +753,12 @@ type ZeroGPTResponse = {
 };
 
 async function detectWithZeroGPT(text: string): Promise<ZeroGPTResponse | null> {
-  if (!ZEROGPT_API_KEY) return null;
   if (!text.trim() || text.trim().split(/\s+/).length < 50) return null; // ZeroGPT needs ~50+ words for accuracy
   try {
     const resp = await fetch("/api/zerogpt/api/detect/detectText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "ApiKey": ZEROGPT_API_KEY,
       },
       body: JSON.stringify({ input_text: text.slice(0, 15000) }),
     });
@@ -1031,7 +1018,7 @@ Return ONLY valid JSON in this exact format:
     sections: fallbackSections,
     common_phrases: [],
     recommendations: [
-      "Showing real-time local linguistic scan (rotate VITE_NVIDIA_API_KEY / VITE_ZEROGPT_API_KEY for cloud web-match detection).",
+      "Showing real-time local linguistic scan (configure NVIDIA_API_KEY / ZEROGPT_API_KEY on the server for cloud web-match detection).",
       "Verify all citations exist on Google Scholar or Crossref.",
       "Vary sentence length and replace formulaic academic clichés with original phrasing.",
     ],
