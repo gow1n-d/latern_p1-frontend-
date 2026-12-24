@@ -81,7 +81,7 @@ export default function MermaidBlock({ code }: { code: string }) {
 
   return (
     <div
-      className="flex justify-center my-6 max-w-full overflow-hidden"
+      className="flex justify-center my-4 sm:my-6 max-w-full overflow-x-auto"
       dangerouslySetInnerHTML={{ __html: svg.replace(/<svg /i, '<svg style="max-width:100%;height:auto;" ') }}
     />
   );

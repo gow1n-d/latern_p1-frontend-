@@ -124,10 +124,10 @@ export default function LandingPage() {
     <div className="min-h-screen bg-background">
       {/* Navbar */}
       <nav className="fixed top-0 left-0 right-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-md">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-6 w-6 text-accent" />
-            <span className="font-display text-xl font-bold text-foreground">Latern Paper Forge</span>
+        <div className="container mx-auto flex h-16 items-center justify-between gap-2 px-4 sm:px-6">
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen className="h-5 w-5 sm:h-6 sm:w-6 text-accent shrink-0" />
+            <span className="font-display text-base sm:text-xl font-bold text-foreground truncate">Latern Paper Forge</span>
           </div>
           <div className="hidden md:flex items-center gap-6">
             <a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Features</a>
@@ -191,11 +191,11 @@ export default function LandingPage() {
               Select your journal. Input your research. Let AI generate, format, and validate your paper
               for IEEE, Springer, Elsevier, and more — ready to submit.
             </p>
-            <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-              <Button variant="hero" size="lg" className="text-base px-8 py-6" onClick={() => navigate("/auth")}>
+            <div className="mt-8 sm:mt-10 flex flex-col items-stretch sm:items-center gap-3 sm:gap-4 sm:flex-row sm:justify-center max-w-sm sm:max-w-none mx-auto">
+              <Button variant="hero" size="lg" className="text-base px-8 py-6 w-full sm:w-auto" onClick={() => navigate("/auth")}>
                 Start Writing Free <ArrowRight className="ml-1 h-5 w-5" />
               </Button>
-              <Button variant="hero-outline" size="lg" className="text-base px-8 py-6" onClick={() => {
+              <Button variant="hero-outline" size="lg" className="text-base px-8 py-6 w-full sm:w-auto" onClick={() => {
                 document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
               }}>
                 See How It Works
@@ -355,7 +355,7 @@ export default function LandingPage() {
                       {faq.question}
                     </span>
                   </AccordionTrigger>
-                  <AccordionContent className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-1 pb-5 pl-10">
+                  <AccordionContent className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-1 pb-5 pl-0 sm:pl-10">
                     {faq.answer}
                   </AccordionContent>
                 </AccordionItem>
@@ -373,7 +373,7 @@ export default function LandingPage() {
                 Our team of researchers and support engineers is ready to help.
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <Button variant="outline" size="sm" onClick={() => navigate("/pricing")}>
                 View Pricing
               </Button>

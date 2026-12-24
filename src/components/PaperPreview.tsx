@@ -96,7 +96,6 @@ export default function PaperPreview({ sections, journal, authorDetails }: Props
   });
 
   const isTwoCol = config.columns === 2;
-  const marginPx = isTwoCol ? 48 : 72;
 
   let sectionNum = 0;
 
@@ -270,7 +269,7 @@ export default function PaperPreview({ sections, journal, authorDetails }: Props
       backgroundColor: "#f8f8f8",
     };
     return (
-      <div key={`table-${blockIdx}`} style={{ margin: "8px 0", breakInside: "avoid-column" as const, width: "100%", overflow: "hidden" }}>
+      <div key={`table-${blockIdx}`} style={{ margin: "8px 0", breakInside: "avoid-column" as const, width: "100%", overflowX: "auto" }}>
         <table style={{
           width: "100%",
           borderCollapse: "collapse" as const,
@@ -469,20 +468,16 @@ export default function PaperPreview({ sections, journal, authorDetails }: Props
   }
 
   return (
-    <div className="flex-1 overflow-y-auto" style={{ background: "#d4d4d4", padding: "24px 12px" }}>
-      {/* A4-like paper sheet */}
+    <div className="flex-1 overflow-y-auto overflow-x-auto bg-neutral-300/90 dark:bg-neutral-900 px-2 py-4 sm:px-4 sm:py-6">
+      {/* Responsive A4-like paper sheet */}
       <div
         ref={containerRef}
-        style={{
-          width: isTwoCol ? 680 : 595,
-          margin: "0 auto",
-          background: "#fff",
-          boxShadow: "0 1px 12px rgba(0,0,0,0.18), 0 0 1px rgba(0,0,0,0.1)",
-          padding: `36px ${marginPx}px 48px`,
-          minHeight: isTwoCol ? 880 : 842,
-          position: "relative",
-          color: "#000",
-        }}
+        className={`relative mx-auto w-full bg-white text-black shadow-lg ${
+          isTwoCol
+            ? "max-w-[720px] px-4 py-6 sm:px-10 sm:py-9 min-h-[600px] sm:min-h-[880px]"
+            : "max-w-[620px] px-5 py-7 sm:px-14 sm:py-10 min-h-[600px] sm:min-h-[842px]"
+        }`}
+        style={{ paddingBottom: 48 }}
       >
         {/* Journal header bar */}
         {config.journalHeader && (
@@ -634,13 +629,9 @@ export default function PaperPreview({ sections, journal, authorDetails }: Props
 
         <hr style={{ border: "none", borderTop: "0.3px solid #ccc", margin: "0 0 4px 0" }} />
 
-        {/* Body content */}
+        {/* Body content — collapses cleanly to 1 column on narrow screens */}
         {isTwoCol ? (
-          <div style={{
-            columnCount: 2,
-            columnGap: 16,
-            columnRule: "0.3px solid #ddd",
-          }}>
+          <div className="columns-1 sm:columns-2 gap-4 [column-rule:0.3px_solid_#ddd]">
             {bodyElements}
           </div>
         ) : (
@@ -648,17 +639,12 @@ export default function PaperPreview({ sections, journal, authorDetails }: Props
         )}
 
         {/* Footer */}
-        <div style={{
-          position: "absolute" as const,
-          bottom: 14,
-          left: marginPx,
-          right: marginPx,
-          display: "flex",
-          justifyContent: "space-between" as const,
-          fontFamily: "Helvetica, Arial, sans-serif",
-          fontSize: 6.5,
-          color: "#bbb",
-        }}>
+        <div
+          className={`absolute bottom-3.5 flex justify-between text-[6.5px] text-neutral-400 ${
+            isTwoCol ? "inset-x-4 sm:inset-x-10" : "inset-x-5 sm:inset-x-14"
+          }`}
+          style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
+        >
           <span>Manuscript — PaperForge</span>
           <span>1</span>
         </div>

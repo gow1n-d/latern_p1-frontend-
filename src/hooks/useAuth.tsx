@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, isSupabaseConfigured } from "@/integrations/supabase/client";
 
 export type StoredAccount = {
   id: string;
@@ -157,7 +157,11 @@ export function saveStoredAccount(account: StoredAccount): void {
   } else {
     current.push(account);
   }
-  localStorage.setItem("pf_registered_users", JSON.stringify(current));
+  try {
+    localStorage.setItem("pf_registered_users", JSON.stringify(current));
+  } catch {
+    // Storage unavailable in restricted/private mode
+  }
 }
 
 function buildUserFromAccount(account: StoredAccount): User {
@@ -201,6 +205,18 @@ function isNetworkOrFetchError(err: unknown): boolean {
   );
 }
 
+function safeSetLocalItem(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* ignore storage quota/privacy errors */ }
+}
+
+function safeGetLocalItem(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function safeRemoveLocalItem(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 type AuthContextType = {
   user: User | null;
   session: Session | null;
@@ -220,7 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // 1. Verify localStorage session & validate expiry
-    const mockSessionStr = localStorage.getItem("pf_mock_session");
+    const mockSessionStr = safeGetLocalItem("pf_mock_session");
     if (mockSessionStr) {
       try {
         const mockSess = JSON.parse(mockSessionStr);
@@ -233,12 +249,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setLoading(false);
             return;
           } else {
-            localStorage.removeItem("pf_mock_session");
+            safeRemoveLocalItem("pf_mock_session");
           }
         }
       } catch {
-        localStorage.removeItem("pf_mock_session");
+        safeRemoveLocalItem("pf_mock_session");
       }
+    }
+
+    // Skip remote auth checks when Supabase is not configured in this deployment
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
     }
 
     // 2. Safe check with Supabase (with fast timeout fallback)
@@ -313,30 +335,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const passwordHash = await hashPassword(cleanPassword);
 
-    // Try Supabase first if online
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: cleanPassword,
-        options: {
-          data: { full_name: cleanName },
-          emailRedirectTo: window.location.origin,
-        },
-      });
+    // Try Supabase first if configured and online
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: cleanPassword,
+          options: {
+            data: { full_name: cleanName },
+            emailRedirectTo: window.location.origin,
+          },
+        });
 
-      if (!error && data?.user) {
-        clearRateLimit(cleanEmail);
-        return { error: null };
-      }
+        if (!error && data?.user) {
+          clearRateLimit(cleanEmail);
+          return { error: null };
+        }
 
-      if (error && !isNetworkOrFetchError(error)) {
-        recordFailedAttempt(cleanEmail);
-        return { error: error.message };
-      }
-    } catch (err) {
-      if (!isNetworkOrFetchError(err)) {
-        recordFailedAttempt(cleanEmail);
-        return { error: err instanceof Error ? err.message : "Sign up failed" };
+        if (error && !isNetworkOrFetchError(error)) {
+          recordFailedAttempt(cleanEmail);
+          return { error: error.message };
+        }
+      } catch (err) {
+        if (!isNetworkOrFetchError(err)) {
+          recordFailedAttempt(cleanEmail);
+          return { error: err instanceof Error ? err.message : "Sign up failed" };
+        }
       }
     }
 
@@ -350,7 +374,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearRateLimit(cleanEmail);
         const userObj = buildUserFromAccount(existing);
         const sessionObj = buildSessionFromUser(userObj);
-        localStorage.setItem("pf_mock_session", JSON.stringify(sessionObj));
+        safeSetLocalItem("pf_mock_session", JSON.stringify(sessionObj));
         setUser(userObj);
         setSession(sessionObj);
         return { error: null };
@@ -374,7 +398,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const newUser = buildUserFromAccount(newAccount);
     const newSession = buildSessionFromUser(newUser);
 
-    localStorage.setItem("pf_mock_session", JSON.stringify(newSession));
+    safeSetLocalItem("pf_mock_session", JSON.stringify(newSession));
     setUser(newUser);
     setSession(newSession);
 
@@ -414,7 +438,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         const localUser = buildUserFromAccount(matchedAccount);
         const localSession = buildSessionFromUser(localUser);
-        localStorage.setItem("pf_mock_session", JSON.stringify(localSession));
+        safeSetLocalItem("pf_mock_session", JSON.stringify(localSession));
         setUser(localUser);
         setSession(localSession);
         return { error: null };
@@ -424,29 +448,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // 2. Try Supabase if remote backend is accessible
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password: cleanPassword,
-      });
+    // 2. Try Supabase if configured and remote backend is accessible
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword,
+        });
 
-      if (!error && data?.session) {
-        clearRateLimit(cleanEmail);
-        setUser(data.session.user);
-        setSession(data.session);
-        return { error: null };
-      }
+        if (!error && data?.session) {
+          clearRateLimit(cleanEmail);
+          setUser(data.session.user);
+          setSession(data.session);
+          return { error: null };
+        }
 
-      if (error && !isNetworkOrFetchError(error)) {
-        // Genuine invalid credential error from Supabase
-        recordFailedAttempt(cleanEmail);
-        return { error: error.message };
-      }
-    } catch (err) {
-      if (!isNetworkOrFetchError(err)) {
-        recordFailedAttempt(cleanEmail);
-        return { error: err instanceof Error ? err.message : "Sign in failed" };
+        if (error && !isNetworkOrFetchError(error)) {
+          // Genuine invalid credential error from Supabase
+          recordFailedAttempt(cleanEmail);
+          return { error: error.message };
+        }
+      } catch (err) {
+        if (!isNetworkOrFetchError(err)) {
+          recordFailedAttempt(cleanEmail);
+          return { error: err instanceof Error ? err.message : "Sign in failed" };
+        }
       }
     }
 
@@ -469,7 +495,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const autoUser = buildUserFromAccount(autoAccount);
     const autoSession = buildSessionFromUser(autoUser);
 
-    localStorage.setItem("pf_mock_session", JSON.stringify(autoSession));
+    safeSetLocalItem("pf_mock_session", JSON.stringify(autoSession));
     setUser(autoUser);
     setSession(autoSession);
 
@@ -477,16 +503,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    localStorage.removeItem("pf_mock_session");
-    try {
-      await supabase.auth.signOut();
-    } catch {}
+    safeRemoveLocalItem("pf_mock_session");
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore offline sign-out errors
+      }
+    }
     setUser(null);
     setSession(null);
   };
 
   const resetPassword = async (email: string): Promise<{ error: string | null }> => {
     const cleanEmail = email.trim().toLowerCase();
+    if (!isSupabaseConfigured) return { error: null };
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: `${window.location.origin}/reset-password`,
@@ -494,7 +525,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error && !isNetworkOrFetchError(error)) {
         return { error: error.message };
       }
-    } catch {}
+    } catch {
+      // Ignore offline reset errors
+    }
     return { error: null };
   };
 

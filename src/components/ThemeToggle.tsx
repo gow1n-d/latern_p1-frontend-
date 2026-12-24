@@ -4,30 +4,25 @@ import { Button } from "@/components/ui/button";
 
 export function ThemeToggle() {
   const [isDark, setIsDark] = useState(() => {
-    if (typeof window !== "undefined") {
-      return document.documentElement.classList.contains("dark");
+    if (typeof window === "undefined") return false;
+    try {
+      const saved = window.localStorage.getItem("theme");
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
+    } catch {
+      // Storage unavailable
     }
-    return false;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   });
 
   useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
+    document.documentElement.classList.toggle("dark", isDark);
+    try {
+      window.localStorage.setItem("theme", isDark ? "dark" : "light");
+    } catch {
+      // Storage unavailable
     }
   }, [isDark]);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("theme");
-    if (saved === "dark") {
-      setIsDark(true);
-    } else if (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      setIsDark(true);
-    }
-  }, []);
 
   return (
     <Button

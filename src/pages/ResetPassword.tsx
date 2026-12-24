@@ -41,13 +41,13 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-hero flex items-center justify-center p-6">
+    <div className="min-h-[100dvh] bg-hero flex items-center justify-center p-4 sm:p-6">
       <motion.div className="relative w-full max-w-md" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
         <Link to="/" className="flex items-center justify-center gap-2 mb-8">
           <BookOpen className="h-8 w-8 text-accent" />
           <span className="font-display text-2xl font-bold text-primary-foreground">PaperForge</span>
         </Link>
-        <div className="rounded-2xl border border-border/20 bg-card p-8 shadow-lg">
+        <div className="rounded-2xl border border-border/20 bg-card p-5 sm:p-8 shadow-lg">
           {success ? (
             <div className="text-center">
               <CheckCircle2 className="mx-auto h-16 w-16 text-success mb-4" />

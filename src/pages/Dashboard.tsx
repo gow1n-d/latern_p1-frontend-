@@ -119,20 +119,20 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate("/")}>
-            <BookOpen className="h-6 w-6 text-accent" />
-            <span className="font-display text-xl font-bold text-foreground">PaperForge</span>
+        <div className="container mx-auto flex h-16 items-center justify-between gap-2 px-4 sm:px-6">
+          <div className="flex items-center gap-2 cursor-pointer min-w-0" onClick={() => navigate("/")}>
+            <BookOpen className="h-5 w-5 sm:h-6 sm:w-6 text-accent shrink-0" />
+            <span className="font-display text-lg sm:text-xl font-bold text-foreground truncate">PaperForge</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {isAdmin && (
-              <span className="flex items-center gap-1 rounded-full bg-accent/20 px-2.5 py-1 text-xs font-bold text-accent">
-                <Crown className="h-3 w-3" /> SUPERADMIN
+              <span className="flex items-center gap-1 rounded-full bg-accent/20 px-2 sm:px-2.5 py-1 text-[10px] sm:text-xs font-bold text-accent whitespace-nowrap">
+                <Crown className="h-3 w-3 shrink-0" /> <span className="hidden sm:inline">SUPER</span>ADMIN
               </span>
             )}
             {!isAdmin && isPro && (
-              <span className="flex items-center gap-1 rounded-full bg-accent/20 px-2.5 py-1 text-xs font-bold text-accent">
-                <Crown className="h-3 w-3" /> PRO
+              <span className="flex items-center gap-1 rounded-full bg-accent/20 px-2 sm:px-2.5 py-1 text-[10px] sm:text-xs font-bold text-accent whitespace-nowrap">
+                <Crown className="h-3 w-3 shrink-0" /> PRO
               </span>
             )}
             <span className="text-sm text-muted-foreground hidden sm:block">{user?.email}</span>
@@ -170,35 +170,35 @@ export default function Dashboard() {
                 : `${reports?.length || 0} report${(reports?.length || 0) !== 1 ? "s" : ""} in your library`}
             </p>
           </div>
-          <div className="flex w-full sm:w-auto gap-3">
-            <Button variant="outline" onClick={() => navigate("/literature-review")} className="gap-2 flex-1 sm:flex-none">
-              <Library className="h-4 w-4" /> Literature Review
+          <div className="grid grid-cols-2 sm:flex w-full sm:w-auto gap-2 sm:gap-3">
+            <Button variant="outline" onClick={() => navigate("/literature-review")} className="gap-1.5 sm:gap-2 text-xs sm:text-sm">
+              <Library className="h-4 w-4 shrink-0" /> <span className="truncate">Lit Review</span>
             </Button>
-            <Button variant="outline" onClick={() => navigate("/report/new")} className="gap-2 flex-1 sm:flex-none">
-              <FileText className="h-4 w-4" /> New Report
+            <Button variant="outline" onClick={() => navigate("/report/new")} className="gap-1.5 sm:gap-2 text-xs sm:text-sm">
+              <FileText className="h-4 w-4 shrink-0" /> <span className="truncate">New Report</span>
             </Button>
-            <Button variant="hero" onClick={() => navigate("/editor/new")} className="gap-2 flex-1 sm:flex-none">
-              <Plus className="h-4 w-4" /> New Paper
+            <Button variant="hero" onClick={() => navigate("/editor/new")} className="gap-2 col-span-2 sm:col-span-1 text-sm">
+              <Plus className="h-4 w-4 shrink-0" /> New Paper
             </Button>
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 mb-8 justify-between">
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
+          <div className="flex items-center gap-1 bg-muted p-1 rounded-lg w-full sm:w-auto">
             <button
               onClick={() => setActiveTab("papers")}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "papers" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`flex-1 sm:flex-none px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "papers" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               Papers
             </button>
             <button
               onClick={() => setActiveTab("reports")}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "reports" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`flex-1 sm:flex-none px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "reports" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               Reports
             </button>
           </div>
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               className="w-full rounded-lg border border-input bg-card pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"

@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, isSupabaseConfigured } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
 type AppRole = "admin" | "pro" | "user";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOCAL_SEED_IDS = new Set([
+  "00000000-0000-0000-0000-000000000000",
+  "11111111-1111-1111-1111-111111111111",
+  "22222222-2222-2222-2222-222222222222",
+]);
 
 export function useUserRole() {
   const { user } = useAuth();
@@ -12,6 +19,12 @@ export function useUserRole() {
   useEffect(() => {
     if (!user) {
       setRoles([]);
+      setLoading(false);
+      return;
+    }
+
+    if (!isSupabaseConfigured || !UUID_REGEX.test(user.id) || LOCAL_SEED_IDS.has(user.id)) {
+      setRoles(user.email?.includes("admin") ? ["admin", "pro"] : ["user", "pro"]);
       setLoading(false);
       return;
     }

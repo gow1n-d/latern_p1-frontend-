@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, isSupabaseConfigured } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Json } from "@/integrations/supabase/types";
@@ -676,42 +676,49 @@ const MOCK_USER_IDS = [
 
 function isMockUser(userId: string | undefined): boolean {
   if (!userId) return false;
+  if (!isSupabaseConfigured) return true;
+  let hasMockSession = false;
+  try { hasMockSession = !!localStorage.getItem("pf_mock_session"); } catch { /* ignore */ }
   return (
     MOCK_USER_IDS.includes(userId) ||
     userId.startsWith("usr_") ||
     userId.startsWith("mock-") ||
-    !!localStorage.getItem("pf_mock_session")
+    hasMockSession
   );
 }
 
 function getLocalPapers(userId?: string): Paper[] {
   if (!userId) return [];
   const userKey = `pf_papers_${userId}`;
-  const data = localStorage.getItem(userKey);
-  if (data) {
-    try {
+  try {
+    const data = localStorage.getItem(userKey);
+    if (data) {
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    } catch {}
-  }
-  // Check shared mock papers backup
-  const legacy = localStorage.getItem("pf_mock_papers");
-  if (legacy) {
-    try {
+    }
+    // Check shared mock papers backup
+    const legacy = localStorage.getItem("pf_mock_papers");
+    if (legacy) {
       const parsed = JSON.parse(legacy);
       if (Array.isArray(parsed) && parsed.length > 0) {
         localStorage.setItem(userKey, legacy);
         return parsed;
       }
-    } catch {}
+    }
+  } catch {
+    // Ignore storage access or parse failures
   }
   return [];
 }
 
 function saveLocalPapers(userId: string, papers: Paper[]) {
   const userKey = `pf_papers_${userId}`;
-  localStorage.setItem(userKey, JSON.stringify(papers));
-  localStorage.setItem("pf_mock_papers", JSON.stringify(papers));
+  try {
+    localStorage.setItem(userKey, JSON.stringify(papers));
+    localStorage.setItem("pf_mock_papers", JSON.stringify(papers));
+  } catch {
+    // Ignore quota/privacy errors
+  }
 }
 
 export function usePapers() {

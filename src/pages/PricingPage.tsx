@@ -83,7 +83,7 @@ export default function PricingPage() {
       </nav>
 
       <div className="container mx-auto px-4 sm:px-6 py-10 sm:py-16">
-        <div className="text-center mb-16">
+        <div className="text-center mb-10 sm:mb-16">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
             <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-foreground mb-4">
               Choose Your Plan
@@ -100,7 +100,7 @@ export default function PricingPage() {
               key={plan.id}
               className={`relative rounded-2xl border p-6 sm:p-8 flex flex-col ${
                 plan.popular
-                  ? "border-accent bg-card shadow-gold scale-[1.02]"
+                  ? "border-accent bg-card shadow-gold md:scale-[1.02]"
                   : "border-border bg-card shadow-card"
               }`}
               initial={{ opacity: 0, y: 20 }}
@@ -158,7 +158,7 @@ export default function PricingPage() {
               { q: "Can I cancel anytime?", a: "Yes, you can cancel your subscription at any time. You'll retain access until the end of your billing period." },
               { q: "Do you support team collaboration?", a: "The Business plan includes team workspaces for up to 5 members with shared papers and collaborative editing." },
             ].map((faq, i) => (
-              <div key={i} className="rounded-xl border border-border bg-card p-6">
+              <div key={i} className="rounded-xl border border-border bg-card p-4 sm:p-6">
                 <h3 className="font-semibold text-card-foreground mb-2">{faq.q}</h3>
                 <p className="text-sm text-muted-foreground">{faq.a}</p>
               </div>

@@ -391,9 +391,9 @@ export default function PaperEditor() {
       setPaperId(existingPaper.id);
 
       // Hydrate author details from localStorage if they exist
-      const cachedAuthors = localStorage.getItem(`pf_author_details_${existingPaper.id}`);
-      if (cachedAuthors) {
-        try {
+      try {
+        const cachedAuthors = localStorage.getItem(`pf_author_details_${existingPaper.id}`);
+        if (cachedAuthors) {
           const parsed = JSON.parse(cachedAuthors);
           if (parsed.authorNames) {
             setAuthorDetails({
@@ -409,7 +409,9 @@ export default function PaperEditor() {
           } else {
             setAuthorDetails(parsed);
           }
-        } catch {}
+        }
+      } catch {
+        // Storage unavailable or invalid JSON
       }
     }
   }, [existingPaper]);
@@ -417,7 +419,11 @@ export default function PaperEditor() {
   // Save author details to localStorage whenever they change
   useEffect(() => {
     if (paperId && authorDetails) {
-      localStorage.setItem(`pf_author_details_${paperId}`, JSON.stringify(authorDetails));
+      try {
+        localStorage.setItem(`pf_author_details_${paperId}`, JSON.stringify(authorDetails));
+      } catch {
+        // Storage unavailable
+      }
     }
   }, [paperId, authorDetails]);
 
@@ -1869,7 +1875,7 @@ export default function PaperEditor() {
                 </div>
                 <h1 className="font-display text-2xl sm:text-4xl font-bold text-foreground">Create New Paper</h1>
               </div>
-              <p className="text-muted-foreground text-base sm:text-lg ml-[52px]">Select your target journal or conference format.</p>
+              <p className="text-muted-foreground text-sm sm:text-lg ml-0 sm:ml-[52px]">Select your target journal or conference format.</p>
             </div>
 
             {/* Search bar */}
@@ -1937,15 +1943,15 @@ export default function PaperEditor() {
   if (showMetaForm) {
     const inputClass = "w-full rounded-lg border border-input bg-card px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <motion.div className="max-w-2xl w-full" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="min-h-[100dvh] bg-background flex items-start sm:items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <motion.div className="max-w-2xl w-full py-2 sm:py-0" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center gap-3 mb-2">
-            <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
               <FileText className="h-5 w-5 text-accent" />
             </div>
-            <h1 className="font-display text-3xl font-bold text-foreground">Paper Details</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground">Paper Details</h1>
           </div>
-          <p className="text-muted-foreground mb-8 ml-[52px]">Provide context so AI can generate better content.</p>
+          <p className="text-muted-foreground text-sm sm:text-base mb-6 sm:mb-8 ml-0 sm:ml-[52px]">Provide context so AI can generate better content.</p>
 
           {/* Paper info */}
           <div className="space-y-4 mb-6">
@@ -2178,15 +2184,15 @@ export default function PaperEditor() {
       {/* Main editor */}
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Mobile header - only shown on small screens */}
-        <div className="md:hidden flex items-center justify-between border-b border-border bg-card px-3 py-2">
+        <div className="md:hidden flex items-center justify-between gap-1.5 border-b border-border bg-card px-2.5 py-2 shrink-0">
           <button
             onClick={() => setShowMobileSections(true)}
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground shrink-0"
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground min-w-0 flex-1"
           >
-            <Menu className="h-4 w-4" />
-            <span className="font-medium text-foreground truncate max-w-[100px]">{currentSection?.label}</span>
+            <Menu className="h-4 w-4 shrink-0" />
+            <span className="font-medium text-foreground truncate">{currentSection?.label}</span>
           </button>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {/* Mobile view mode toggle */}
             <div className="flex items-center rounded-lg border border-border bg-muted p-0.5">
               <button
@@ -2211,7 +2217,7 @@ export default function PaperEditor() {
             >
               <Sparkles className="h-3.5 w-3.5" />
             </Button>
-            <span className="text-xs text-muted-foreground">{filledSections}/{sections.length}</span>
+            <span className="text-[11px] text-muted-foreground hidden sm:inline">{filledSections}/{sections.length}</span>
             <Button variant="outline" size="sm" className="h-7 px-2 text-xs gap-1" onClick={handleManualSave} disabled={isSaving || !paperId}>
               <Save className="h-3 w-3" />
             </Button>
@@ -2220,10 +2226,13 @@ export default function PaperEditor() {
                 <Download className="h-3 w-3" />
               </Button>
               {showExportMenu && (
-                <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-border bg-card shadow-lg z-50 py-1">
-                  <button onClick={handleExportWord} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as Word</button>
-                  <button onClick={handleExportLaTeX} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as LaTeX</button>
-                </div>
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1 w-52 rounded-lg border border-border bg-card shadow-lg z-50 py-1">
+                    <button onClick={handleExportWord} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as Word</button>
+                    <button onClick={handleExportLaTeX} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as LaTeX</button>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -2255,7 +2264,7 @@ export default function PaperEditor() {
               <Copy className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* View mode toggle */}
             <div className="flex items-center rounded-lg border border-border bg-muted p-0.5">
               {(["edit", "split", "preview"] as const).map((mode) => (
@@ -2319,25 +2328,28 @@ export default function PaperEditor() {
                 <Download className="h-4 w-4" /> Export
               </Button>
               {showExportMenu && (
-                <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-border bg-card shadow-lg z-50 py-1">
-                  <button onClick={handleExportWord} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as Word</button>
-                  <button onClick={handleExportLaTeX} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as LaTeX</button>
-                </div>
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-border bg-card shadow-lg z-50 py-1">
+                    <button onClick={handleExportWord} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as Word</button>
+                    <button onClick={handleExportLaTeX} className="w-full text-left px-4 py-2.5 text-sm text-card-foreground hover:bg-muted transition-colors">📝 Export as LaTeX</button>
+                  </div>
+                </>
               )}
             </div>
           </div>
         </div>
 
         {/* Editor / Preview */}
-        <div className="flex-1 flex overflow-hidden">
+        <div className={`flex-1 flex overflow-hidden min-h-0 ${viewMode === "split" ? "flex-col lg:flex-row" : ""}`}>
           {/* Editor pane — shown in edit and split modes */}
           {(viewMode === "edit" || viewMode === "split") && (
-            <div className={`overflow-y-auto ${viewMode === "split" ? "w-1/2 border-r border-border" : "flex-1"}`}>
-              <div className={`mx-auto py-6 px-4 sm:py-10 sm:px-8 ${viewMode === "split" ? "max-w-none" : "max-w-3xl"}`}>
+            <div className={`overflow-y-auto ${viewMode === "split" ? "w-full lg:w-1/2 h-1/2 lg:h-full border-b lg:border-b-0 lg:border-r border-border" : "flex-1"}`}>
+              <div className={`mx-auto py-5 px-4 sm:py-10 sm:px-8 ${viewMode === "split" ? "max-w-none" : "max-w-3xl"}`}>
                 <motion.div key={activeSection} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between gap-2 mb-4">
                     <input
-                      className="font-display text-2xl font-bold text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none transition-colors w-full mr-4"
+                      className="font-display text-xl sm:text-2xl font-bold text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none transition-colors w-full min-w-0"
                       value={currentSection?.label || ""}
                       onChange={(e) => {
                         if (currentSection) handleRenameSection(currentSection.id, e.target.value);
@@ -2345,14 +2357,14 @@ export default function PaperEditor() {
                       placeholder="Section Title"
                     />
                     {isBusy && (
-                      <span className="flex items-center gap-2 text-sm text-accent">
+                      <span className="flex items-center gap-2 text-xs sm:text-sm text-accent shrink-0">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        {isGenerating ? "AI is writing..." : "Improving..."}
+                        <span className="hidden sm:inline">{isGenerating ? "AI is writing..." : "Improving..."}</span>
                       </span>
                     )}
                   </div>
                   {sectionDiagrams[activeSection] && sectionDiagrams[activeSection].length > 0 && (
-                    <div className="mb-3 flex items-center justify-between px-3.5 py-1.5 bg-accent/10 border border-accent/25 rounded-xl text-xs text-accent">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-3.5 py-2 bg-accent/10 border border-accent/25 rounded-xl text-xs text-accent">
                       <span className="flex items-center gap-1.5 font-medium">
                         <ImageIcon className="h-3.5 w-3.5" />
                         <span><strong>{sectionDiagrams[activeSection].length}</strong> Diagram{sectionDiagrams[activeSection].length > 1 ? "s" : ""} generated for {currentSection?.label}</span>
@@ -2387,11 +2399,11 @@ export default function PaperEditor() {
                   {/* Inline Diagram Section */}
                   {activeSection !== "title" && activeSection !== "keywords" && (
                     <div id="section-diagrams-container" className="mt-6 border-t border-border pt-4">
-                      <div className="flex items-center justify-between mb-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                           <ImageIcon className="h-4 w-4 text-accent" /> Section Diagrams ({sectionDiagrams[activeSection]?.length || 0})
                         </h3>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button 
                             variant="outline" 
                             size="sm" 
@@ -2416,27 +2428,29 @@ export default function PaperEditor() {
                             const widthVal = diag.width || "100%";
                             
                             return (
-                              <div key={diagId} className="border border-border rounded-xl p-4 bg-card shadow-sm space-y-3 relative group">
-                                <div className="flex items-center justify-between">
+                              <div key={diagId} className="border border-border rounded-xl p-3 sm:p-4 bg-card shadow-sm space-y-3 relative group">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                                     Figure {index + 1}: {isMermaid ? "AI Diagram" : "Uploaded Image"}
                                   </span>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                     {/* Sizing Controls */}
-                                    <div className="flex items-center rounded-lg border border-border bg-muted p-0.5 text-[11px]">
+                                    <div className="flex items-center rounded-lg border border-border bg-muted p-0.5 text-[10px] sm:text-[11px]">
                                       {[
-                                        { label: "Min (40%)", value: "40%" },
-                                        { label: "Balanced (70%)", value: "70%" },
-                                        { label: "Max (100%)", value: "100%" }
+                                        { label: "40%", fullLabel: "Min (40%)", value: "40%" },
+                                        { label: "70%", fullLabel: "Balanced (70%)", value: "70%" },
+                                        { label: "100%", fullLabel: "Max (100%)", value: "100%" }
                                       ].map((sizeOpt) => (
                                         <button
                                           key={sizeOpt.value}
                                           onClick={() => handleResizeDiagram(activeSection, diagId, sizeOpt.value)}
-                                          className={`px-2 py-0.5 rounded-md font-medium transition-colors ${
+                                          className={`px-1.5 sm:px-2 py-0.5 rounded-md font-medium transition-colors whitespace-nowrap ${
                                             widthVal === sizeOpt.value ? "bg-card text-foreground shadow-sm font-semibold" : "text-muted-foreground hover:text-foreground"
                                           }`}
+                                          title={sizeOpt.fullLabel}
                                         >
-                                          {sizeOpt.label}
+                                          <span className="sm:hidden">{sizeOpt.label}</span>
+                                          <span className="hidden sm:inline">{sizeOpt.fullLabel}</span>
                                         </button>
                                       ))}
                                     </div>
@@ -2544,7 +2558,7 @@ export default function PaperEditor() {
 
           {/* Preview pane — shown in preview and split modes */}
           {(viewMode === "preview" || viewMode === "split") && (
-            <div className={viewMode === "split" ? "w-1/2 overflow-y-auto" : "flex-1 overflow-y-auto"}>
+            <div className={`overflow-y-auto overflow-x-auto flex flex-col ${viewMode === "split" ? "w-full lg:w-1/2 h-1/2 lg:h-full" : "flex-1"}`}>
               <PaperPreview sections={sections} journal={selectedJournal} authorDetails={authorDetails} />
             </div>
           )}
@@ -2552,13 +2566,13 @@ export default function PaperEditor() {
 
         {/* Mobile bottom action bar */}
         <div className="md:hidden border-t border-border bg-card px-1 py-1.5 shrink-0 safe-area-bottom">
-          <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide">
+          <div className="flex items-center justify-around sm:justify-start gap-0.5 overflow-x-auto scrollbar-hide">
             <button
               onClick={() => setShowAiAssistant(true)}
               className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-lg text-accent hover:bg-accent/10 transition-colors shrink-0"
             >
               <Sparkles className="h-4 w-4" />
-              <span className="text-[10px] font-semibold">AI Co-Author</span>
+              <span className="text-[10px] font-semibold">Co-Author</span>
             </button>
             {canGenerate && (
               <button
@@ -2570,6 +2584,14 @@ export default function PaperEditor() {
                 <span className="text-[10px] font-medium">Generate</span>
               </button>
             )}
+            <button
+              onClick={handleGenerateDiagram}
+              disabled={isBusy}
+              className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-lg text-blue-500 hover:bg-blue-500/10 transition-colors disabled:opacity-40 shrink-0"
+            >
+              {isGeneratingDiagram ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+              <span className="text-[10px] font-medium">Diagram</span>
+            </button>
             <button
               onClick={handleHumanize}
               disabled={isBusy}
@@ -2601,7 +2623,7 @@ export default function PaperEditor() {
           >
             <div className="absolute inset-0 bg-black/50" onClick={() => setShowMobileSections(false)} />
             <motion.div
-              className="absolute left-0 top-0 bottom-0 w-72 bg-card border-r border-border flex flex-col"
+              className="absolute left-0 top-0 bottom-0 w-[85vw] max-w-72 bg-card border-r border-border flex flex-col"
               initial={{ x: -288 }}
               animate={{ x: 0 }}
               exit={{ x: -288 }}
@@ -2677,6 +2699,9 @@ export default function PaperEditor() {
                 <Button variant="outline" size="sm" className="w-full gap-2 justify-start" onClick={() => { setShowMobileSections(false); setShowAuthorModal(true); }}>
                   <User className="h-4 w-4" /> Author Details
                 </Button>
+                <Button variant="outline" size="sm" className="w-full gap-2 justify-start border-accent/30 text-accent hover:bg-accent/10" onClick={() => { setShowMobileSections(false); smartImportRef.current?.click(); }} disabled={isSmartImporting}>
+                  {isSmartImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />} Smart Import
+                </Button>
                 <div className="flex items-center justify-between pt-1 pb-1">
                   <span className="text-xs text-muted-foreground">Theme</span>
                   <ThemeToggle />
@@ -2697,9 +2722,9 @@ export default function PaperEditor() {
         {showValidation && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-lg w-full max-h-[80vh] overflow-y-auto"
+            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-lg w-full max-h-[90dvh] overflow-y-auto"
               initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
-              <div className="flex items-center justify-between p-5 border-b border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5 border-b border-border">
                 <h3 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
                   <AlertTriangle className="h-5 w-5 text-accent" /> Format Validation
                 </h3>
@@ -2770,15 +2795,15 @@ export default function PaperEditor() {
         {showPlagiarism && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-2xl w-full max-h-[80vh] overflow-y-auto"
+            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-2xl w-full max-h-[90dvh] overflow-y-auto"
               initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
-              <div className="flex items-center justify-between p-5 border-b border-border">
-                <h3 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
-                  <Shield className="h-5 w-5 text-accent" /> Plagiarism & AI Detection
+              <div className="flex items-center justify-between gap-2 p-4 sm:p-5 border-b border-border">
+                <h3 className="font-display text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-accent shrink-0" /> Plagiarism & AI Detection
                 </h3>
-                <button onClick={() => setShowPlagiarism(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
+                <button onClick={() => setShowPlagiarism(false)} className="text-muted-foreground hover:text-foreground shrink-0"><X className="h-5 w-5" /></button>
               </div>
-              <div className="p-5">
+              <div className="p-4 sm:p-5">
                 {isCheckingPlagiarism ? (
                   <div className="flex flex-col items-center justify-center py-8 gap-3">
                     <Loader2 className="h-8 w-8 animate-spin text-accent" />
@@ -2787,16 +2812,16 @@ export default function PaperEditor() {
                 ) : plagiarismResult ? (
                   <div className="space-y-5">
                     <div className="grid grid-cols-3 gap-2 sm:gap-4">
-                      <div className="rounded-xl border border-border p-4 text-center">
-                        <div className="text-xl sm:text-2xl font-bold text-foreground">{plagiarismResult.originality_score}%</div>
+                      <div className="rounded-xl border border-border p-2.5 sm:p-4 text-center">
+                        <div className="text-lg sm:text-2xl font-bold text-foreground">{plagiarismResult.originality_score}%</div>
                         <div className="text-[10px] sm:text-xs text-muted-foreground mt-1">Originality</div>
                       </div>
-                      <div className="rounded-xl border border-border p-4 text-center">
-                        <div className="text-xl sm:text-2xl font-bold text-foreground">{plagiarismResult.ai_detection_score}%</div>
+                      <div className="rounded-xl border border-border p-2.5 sm:p-4 text-center">
+                        <div className="text-lg sm:text-2xl font-bold text-foreground">{plagiarismResult.ai_detection_score}%</div>
                         <div className="text-[10px] sm:text-xs text-muted-foreground mt-1">AI Likelihood</div>
                       </div>
-                      <div className="rounded-xl border border-border p-4 text-center">
-                        <div className={`text-xl sm:text-2xl font-bold ${plagiarismResult.overall_risk === "low" ? "text-green-600" : plagiarismResult.overall_risk === "medium" ? "text-yellow-600" : "text-red-600"}`}>
+                      <div className="rounded-xl border border-border p-2.5 sm:p-4 text-center">
+                        <div className={`text-base sm:text-2xl font-bold ${plagiarismResult.overall_risk === "low" ? "text-green-600" : plagiarismResult.overall_risk === "medium" ? "text-yellow-600" : "text-red-600"}`}>
                           {plagiarismResult.overall_risk.toUpperCase()}
                         </div>
                         <div className="text-[10px] sm:text-xs text-muted-foreground mt-1">Risk Level</div>
@@ -2809,7 +2834,7 @@ export default function PaperEditor() {
                         <div className="space-y-2">
                           {plagiarismResult.sections.map((sec, i) => (
                             <div key={i} className="rounded-lg border border-border p-3">
-                              <div className="flex items-center justify-between mb-1">
+                              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                                 <span className="font-medium text-sm text-foreground">{sec.name}</span>
                                 <span className="text-xs text-muted-foreground">
                                   Originality: {sec.originality}% | AI: {sec.ai_likelihood}%
@@ -2893,9 +2918,9 @@ export default function PaperEditor() {
         {showScholar && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div className="bg-card rounded-2xl border border-border shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+            <motion.div className="bg-card rounded-2xl border border-border shadow-2xl max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden"
               initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
-              <div className="flex items-center justify-between p-5 border-b border-border bg-muted/20">
+              <div className="flex items-center justify-between gap-2 p-4 sm:p-5 border-b border-border bg-muted/20">
                 <div className="flex items-center gap-3">
                   <div className="p-2 rounded-xl bg-accent/10 border border-accent/20 text-accent">
                     <GraduationCap className="h-5 w-5" />
@@ -3018,7 +3043,7 @@ export default function PaperEditor() {
                               : "border-border hover:border-accent/40 hover:bg-muted/40 shadow-xs"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                             <div className="flex-1 min-w-0">
                               <h4 className="font-semibold text-sm text-foreground leading-snug">{ref.title}</h4>
                               <p className="text-xs text-muted-foreground mt-1 font-medium">
@@ -3063,7 +3088,7 @@ export default function PaperEditor() {
                                 </a>
                               </div>
                             </div>
-                            <div className="flex flex-col gap-2 shrink-0">
+                            <div className="flex flex-row sm:flex-col gap-2 shrink-0">
                               {isAlreadyAdded ? (
                                 <Button 
                                   variant="outline" 
@@ -3128,7 +3153,7 @@ export default function PaperEditor() {
         {showAuthorModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-lg w-full"
+            <motion.div className="bg-card rounded-2xl border border-border shadow-lg max-w-lg w-full max-h-[90dvh] overflow-y-auto"
               initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
               <div className="flex items-center justify-between p-5 border-b border-border">
                 <h3 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
@@ -3222,7 +3247,7 @@ export default function PaperEditor() {
             exit={{ opacity: 0 }}
           >
             <motion.div
-              className="bg-card/90 border border-border/80 shadow-2xl rounded-2xl max-w-md w-full p-8 text-center relative overflow-hidden"
+              className="bg-card/90 border border-border/80 shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-8 text-center relative overflow-hidden"
               style={{ backdropFilter: "blur(12px)" }}
               initial={{ scale: 0.95, y: 15 }}
               animate={{ scale: 1, y: 0 }}
@@ -3382,7 +3407,7 @@ export default function PaperEditor() {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => setShowAiAssistant(true)}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-accent text-accent-foreground px-4 py-3 shadow-gold font-medium text-sm hover:bg-accent/90 transition-all cursor-pointer border border-accent/40"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 hidden md:flex items-center gap-2 rounded-full bg-accent text-accent-foreground px-4 py-3 shadow-gold font-medium text-sm hover:bg-accent/90 transition-all cursor-pointer border border-accent/40"
           title="Open AI Co-Author Assistant"
         >
           <Sparkles className="h-5 w-5" />
@@ -3400,7 +3425,7 @@ export default function PaperEditor() {
             exit={{ opacity: 0 }}
           >
             <motion.div
-              className="bg-card rounded-none sm:rounded-2xl border border-border shadow-2xl w-full sm:max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden"
+              className="bg-card rounded-none sm:rounded-2xl border border-border shadow-2xl w-full sm:max-w-lg h-[100dvh] sm:h-[90dvh] flex flex-col overflow-hidden"
               initial={{ x: 400, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 400, opacity: 0 }}
@@ -3471,7 +3496,7 @@ export default function PaperEditor() {
               </div>
 
               {/* Interactive Mood & Target Scope Bar */}
-              <div className="px-4 py-2 bg-muted/30 border-b border-border flex items-center justify-between gap-3 text-xs">
+              <div className="px-3 sm:px-4 py-2 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
                 {/* Caffeine Booster Widget */}
                 <button
                   onClick={handleBoostCaffeine}

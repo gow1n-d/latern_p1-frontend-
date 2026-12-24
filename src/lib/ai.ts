@@ -1,12 +1,37 @@
-const NVIDIA_API_KEY = import.meta.env.VITE_NVIDIA_API_KEY || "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";
-const NVIDIA_BASE_URL = "/api/nvidia/v1";
-const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b";
-const FALLBACK_MODELS = [
+export const NVIDIA_API_KEY = import.meta.env.VITE_NVIDIA_API_KEY || "";
+export const NVIDIA_BASE_URL = "/api/nvidia/v1";
+export const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b";
+export const FALLBACK_MODELS = [
   NVIDIA_MODEL,
   "nvidia/nemotron-3.5-lightning-30b-a3b",
   "minimaxai/minimax-m3.1-flash",
-  "mistralai/mistral-large-4-1t-a52b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
 ];
+
+function formatAiHttpError(status: number, rawText: string, fallback: string): string {
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith("<!") || trimmed.toLowerCase().startsWith("<html")) {
+    return "AI proxy endpoint (/api/nvidia) is unavailable on this host. Configure API proxy rewrites for your deployment.";
+  }
+  try {
+    const errObj = JSON.parse(rawText);
+    const detail = errObj.error?.message || errObj.detail || errObj.title;
+    if (status === 401 || status === 403) {
+      return "NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.";
+    }
+    if (detail) return detail;
+  } catch {
+    // Non-JSON response
+  }
+  if (status === 401 || status === 403) {
+    return "NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.";
+  }
+  if (status === 404) {
+    return "AI endpoint or model not found (404). Check /api/nvidia proxy rewrites and VITE_NVIDIA_MODEL.";
+  }
+  if (status === 429) return "Rate limit reached. Trying fallback...";
+  return `Status ${status}` || fallback;
+}
 
 import { getSystemPrompt } from './stealth/prompts';
 import { postprocess } from './stealth/postprocess';
@@ -216,6 +241,10 @@ ${dataSection}`;
 }
 
 async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 2048, systemPrompt?: string) {
+  if (!NVIDIA_API_KEY) {
+    opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
+    return;
+  }
   const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
   let lastError = "Generation failed";
 
@@ -233,17 +262,22 @@ async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 204
         }),
       });
 
+      const contentType = resp.headers.get("content-type") || "";
+      if (resp.ok && contentType.includes("text/html")) {
+        opts.onError("AI proxy endpoint (/api/nvidia) returned HTML instead of a stream. Configure proxy rewrites on your live host.");
+        return;
+      }
+
       if (!resp.ok || !resp.body) {
         if (resp.status === 429) {
           // Relieve burst traffic with exponential backoff & jitter
           await new Promise(r => setTimeout(r, 600 + Math.random() * 400));
         }
         const text = await resp.text();
-        try {
-          const errObj = JSON.parse(text);
-          lastError = errObj.error?.message || errObj.detail || errObj.title || lastError;
-        } catch {
-          lastError = resp.status === 429 ? "Rate limit reached. Trying fallback..." : `Status ${resp.status}`;
+        lastError = formatAiHttpError(resp.status, text, lastError);
+        if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+          opts.onError(lastError);
+          return;
         }
         console.warn(`Model ${model} failed (${resp.status}): ${lastError}. Trying fallback model...`);
         continue;
@@ -295,6 +329,9 @@ async function nvidiaStream(prompt: string, opts: StreamOptions, maxTokens = 204
 }
 
 async function nvidiaJSON(prompt: string, maxTokens = 1024, modelOverride?: string): Promise<any> {
+  if (!NVIDIA_API_KEY) {
+    throw new Error("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
+  }
   const models = modelOverride 
     ? [modelOverride, NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== modelOverride && m !== NVIDIA_MODEL)]
     : [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
@@ -314,17 +351,20 @@ async function nvidiaJSON(prompt: string, maxTokens = 1024, modelOverride?: stri
         }),
       });
 
+      const contentType = resp.headers.get("content-type") || "";
+      if (resp.ok && contentType.includes("text/html")) {
+        throw new Error("AI proxy endpoint (/api/nvidia) returned HTML instead of JSON. Configure proxy rewrites on your live host.");
+      }
+
       if (!resp.ok) {
         if (resp.status === 429) {
           // Relieve burst traffic with exponential backoff & jitter
           await new Promise(r => setTimeout(r, 600 + Math.random() * 400));
         }
         const text = await resp.text();
-        try {
-          const errObj = JSON.parse(text);
-          lastError = errObj.error?.message || errObj.detail || errObj.title || lastError;
-        } catch {
-          lastError = resp.status === 429 ? "Rate limit reached. Trying next model..." : `Status ${resp.status}`;
+        lastError = formatAiHttpError(resp.status, text, lastError);
+        if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+          throw new Error(lastError);
         }
         console.warn(`nvidiaJSON: model ${model} failed (${resp.status}): ${lastError}. Trying next...`);
         continue;
@@ -566,6 +606,10 @@ export async function humanizeText(
   ) + `\n\nTEXT TO REWRITE:\n"""\n${params.content.slice(0, 3000)}\n"""`;
 
   try {
+    if (!NVIDIA_API_KEY) {
+      opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
+      return;
+    }
     // 1. Fetch full AI generated rewrite (non-streaming with fallback)
     const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
     let rawAiText = "";
@@ -585,13 +629,18 @@ export async function humanizeText(
           }),
         });
 
+        const contentType = resp.headers.get("content-type") || "";
+        if (resp.ok && contentType.includes("text/html")) {
+          opts.onError("AI proxy endpoint (/api/nvidia) returned HTML instead of JSON. Configure proxy rewrites on your live host.");
+          return;
+        }
+
         if (!resp.ok) {
           const text = await resp.text();
-          try {
-            const errObj = JSON.parse(text);
-            lastError = errObj.error?.message || errObj.detail || errObj.title || lastError;
-          } catch {
-            lastError = resp.status === 429 ? "Rate limit reached. Trying fallback..." : `Status ${resp.status}`;
+          lastError = formatAiHttpError(resp.status, text, lastError);
+          if (resp.status === 401 || resp.status === 403 || text.trim().startsWith("<!")) {
+            opts.onError(lastError);
+            return;
           }
           continue;
         }
@@ -699,7 +748,7 @@ export type PlagiarismResult = {
 };
 
 // ── ZeroGPT AI Detection ──
-const ZEROGPT_API_KEY = import.meta.env.VITE_ZEROGPT_API_KEY || "11203234-8a3d-43cc-8e0e-c17093e7f6b7";
+const ZEROGPT_API_KEY = import.meta.env.VITE_ZEROGPT_API_KEY || "";
 
 type ZeroGPTResponse = {
   success: boolean;
@@ -715,6 +764,7 @@ type ZeroGPTResponse = {
 };
 
 async function detectWithZeroGPT(text: string): Promise<ZeroGPTResponse | null> {
+  if (!ZEROGPT_API_KEY) return null;
   if (!text.trim() || text.trim().split(/\s+/).length < 50) return null; // ZeroGPT needs ~50+ words for accuracy
   try {
     const resp = await fetch("/api/zerogpt/api/detect/detectText", {
@@ -729,6 +779,8 @@ async function detectWithZeroGPT(text: string): Promise<ZeroGPTResponse | null> 
       console.warn("ZeroGPT API returned", resp.status);
       return null;
     }
+    const contentType = resp.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return null;
     return await resp.json();
   } catch (e) {
     console.warn("ZeroGPT API error:", e);
@@ -940,24 +992,49 @@ Return ONLY valid JSON in this exact format:
     };
   }
 
-  // Both failed — conservative fallback
-  return {
-    success: true, originality_score: 72, ai_detection_score: 35, overall_risk: "medium", total_sources_matched: 0,
-    sections: params.sections.filter(s => s.content?.trim()).map(s => ({
+  // Both external APIs unavailable — run real-time local NLP heuristic analysis
+  const fallbackSections = contentSections.map((s) => {
+    const local = localAnalysis.find((l) => l.name === s.label);
+    const ttr = local?.ttr ?? 0.65;
+    const variance = local?.variance ?? 60;
+    const clicheCount = local?.clicheCount ?? 0;
+    const estimatedAI = Math.max(8, Math.min(92, Math.round(
+      50 + (ttr < 0.55 ? 18 : ttr > 0.68 ? -18 : 0) +
+      (variance < 35 ? 14 : variance > 80 ? -14 : 0) +
+      clicheCount * 8
+    )));
+    const estimatedOrig = Math.max(15, Math.min(96, Math.round(92 - clicheCount * 7 - Math.max(0, estimatedAI - 45) * 0.4)));
+    return {
       name: s.label,
-      originality: 70,
-      ai_likelihood: 30,
-      flags: ["Unable to perform deep NLP analysis or ZeroGPT check — review manually"],
-      suggestions: ["Run the check again for a full analysis. Manually verify all citations against Google Scholar."],
-      matches: []
-    })),
+      originality: estimatedOrig,
+      ai_likelihood: estimatedAI,
+      flags: [
+        ...(clicheCount > 0 ? [`Found ${clicheCount} overused AI transition phrase(s)`] : []),
+        ...(variance < 35 ? ["Low sentence-length variation (uniform rhythm)"] : []),
+        ...(ttr < 0.55 ? ["Low vocabulary diversity (TTR < 0.55)"] : []),
+      ],
+      suggestions: [
+        ...(estimatedAI > 45 ? ["Vary sentence length and replace generic academic transitions."] : ["Writing shows healthy structural variety."]),
+        "Note: Deep cloud NLP/ZeroGPT check unavailable — showing local heuristic scan.",
+      ],
+      matches: [],
+    };
+  });
+  const avgOrig = fallbackSections.length > 0 ? Math.round(fallbackSections.reduce((a, s) => a + s.originality, 0) / fallbackSections.length) : 85;
+  const avgAI = fallbackSections.length > 0 ? Math.round(fallbackSections.reduce((a, s) => a + s.ai_likelihood, 0) / fallbackSections.length) : 20;
+  return {
+    success: true,
+    originality_score: avgOrig,
+    ai_detection_score: avgAI,
+    overall_risk: (avgOrig < 60 || avgAI > 60) ? "high" : (avgOrig >= 80 && avgAI < 30) ? "low" : "medium",
+    total_sources_matched: 0,
+    sections: fallbackSections,
     common_phrases: [],
     recommendations: [
-      "Verify all citations exist on Google Scholar.",
-      "Rephrase any sections that feel formulaic or template-driven.",
-      "Vary sentence length and structure for a more natural tone.",
-      "Replace common academic clichés with original phrasing."
-    ]
+      "Showing real-time local linguistic scan (rotate VITE_NVIDIA_API_KEY / VITE_ZEROGPT_API_KEY for cloud web-match detection).",
+      "Verify all citations exist on Google Scholar or Crossref.",
+      "Vary sentence length and replace formulaic academic clichés with original phrasing.",
+    ],
   };
 }
 
@@ -1135,6 +1212,64 @@ Return exactly this JSON structure:
 export async function searchScholar(
   params: { query: string; journal: string; paperTitle?: string }
 ): Promise<{ success: boolean; results: ScholarResult[] }> {
+  // 1. Primary: Crossref public API (real peer-reviewed papers, DOIs, CORS *, zero API key needed)
+  try {
+    const crUrl = `https://api.crossref.org/works?query=${encodeURIComponent(params.query)}&rows=6&sort=relevance`;
+    const crResp = await fetch(crUrl, { signal: AbortSignal.timeout(8000) });
+    if (crResp.ok) {
+      const crJson = await crResp.json();
+      const items: any[] = crJson?.message?.items || [];
+      const results: ScholarResult[] = items
+        .filter((it) => Array.isArray(it?.title) && it.title[0])
+        .map((it, idx) => {
+          const title = String(it.title[0]).replace(/<[^>]+>/g, "").trim();
+          const authors = Array.isArray(it.author) && it.author.length > 0
+            ? it.author
+                .slice(0, 6)
+                .map((a: any) => [a.given, a.family].filter(Boolean).join(" ").trim() || a.name || "")
+                .filter(Boolean)
+                .join(", ")
+            : "Academic Contributors";
+          const year =
+            it.published?.["date-parts"]?.[0]?.[0] ||
+            it["published-print"]?.["date-parts"]?.[0]?.[0] ||
+            it["published-online"]?.["date-parts"]?.[0]?.[0] ||
+            it.created?.["date-parts"]?.[0]?.[0] ||
+            new Date().getFullYear();
+          const venue =
+            (Array.isArray(it["container-title"]) && it["container-title"][0]) ||
+            it.publisher ||
+            "Academic Proceedings";
+          const doi = typeof it.DOI === "string" ? it.DOI : "";
+          const doiUrl = doi ? `https://doi.org/${doi}` : "";
+          const scholarUrl = `https://scholar.google.com/scholar?q=${encodeURIComponent(title)}`;
+          const rawAbstract = typeof it.abstract === "string"
+            ? it.abstract.replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim()
+            : "";
+          const formatted_citation = `${authors}, "${title}," ${venue}, ${year}.${doi ? ` DOI: ${doi}` : ""}`;
+          return {
+            title,
+            authors,
+            year: Number(year) || new Date().getFullYear(),
+            venue,
+            doi,
+            doiUrl,
+            scholarUrl,
+            abstract: rawAbstract || `Peer-reviewed publication indexed in Crossref (${venue}, ${year}).`,
+            citations: typeof it["is-referenced-by-count"] === "number" ? it["is-referenced-by-count"] : 0,
+            relevance: Math.max(70, 98 - idx * 4),
+            formatted_citation,
+          };
+        });
+      if (results.length > 0) {
+        return { success: true, results };
+      }
+    }
+  } catch (crErr) {
+    console.warn("Crossref live search unavailable, trying AI fallback:", crErr);
+  }
+
+  // 2. Fallback: NVIDIA LLM indexing (when configured)
   try {
     const prompt = `You are a specialized academic indexing engine connected to Google Scholar and scholarly databases.
 Find 4-6 REAL, HIGH-IMPACT, VERIFIABLE academic research papers for the search query: "${params.query}"

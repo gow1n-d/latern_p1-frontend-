@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, isSupabaseConfigured } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 export default function ProfilePage() {
@@ -21,15 +21,22 @@ export default function ProfilePage() {
     if (!user) return;
     const fetch = async () => {
       // First check local cache
-      const cached = localStorage.getItem(`pf_profile_${user.id}`);
-      if (cached) {
-        try {
+      try {
+        const cached = localStorage.getItem(`pf_profile_${user.id}`);
+        if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed.display_name) setDisplayName(parsed.display_name);
           if (parsed.institution) setInstitution(parsed.institution);
-        } catch {}
-      } else if (user.user_metadata?.full_name) {
-        setDisplayName(user.user_metadata.full_name);
+        } else if (user.user_metadata?.full_name) {
+          setDisplayName(user.user_metadata.full_name);
+        }
+      } catch {
+        // Storage unavailable
+      }
+
+      if (!isSupabaseConfigured || user.id.startsWith("usr_")) {
+        setFetching(false);
+        return;
       }
 
       try {
@@ -37,9 +44,9 @@ export default function ProfilePage() {
         if (data) {
           setDisplayName(data.display_name || "");
           setInstitution(data.institution || "");
-          localStorage.setItem(`pf_profile_${user.id}`, JSON.stringify(data));
+          try { localStorage.setItem(`pf_profile_${user.id}`, JSON.stringify(data)); } catch { /* ignore */ }
         }
-      } catch (e) {
+      } catch {
         // Supabase offline, use local data
       } finally {
         setFetching(false);
@@ -52,16 +59,24 @@ export default function ProfilePage() {
     if (!user) return;
     setLoading(true);
     // Always persist to local cache first
-    localStorage.setItem(`pf_profile_${user.id}`, JSON.stringify({
-      display_name: displayName,
-      institution,
-    }));
     try {
-      await supabase.from("profiles").update({
+      localStorage.setItem(`pf_profile_${user.id}`, JSON.stringify({
         display_name: displayName,
         institution,
-      }).eq("user_id", user.id);
-    } catch {}
+      }));
+    } catch {
+      // Storage unavailable
+    }
+    if (isSupabaseConfigured && !user.id.startsWith("usr_")) {
+      try {
+        await supabase.from("profiles").update({
+          display_name: displayName,
+          institution,
+        }).eq("user_id", user.id);
+      } catch {
+        // Supabase offline
+      }
+    }
     setLoading(false);
     toast.success("Profile updated successfully!");
   };
@@ -96,10 +111,10 @@ export default function ProfilePage() {
       <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-10 max-w-2xl">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground mb-2">Profile & Settings</h1>
-          <p className="text-muted-foreground mb-10">Manage your account and preferences</p>
+          <p className="text-muted-foreground mb-6 sm:mb-10">Manage your account and preferences</p>
 
           {/* Profile Card */}
-          <div className="rounded-xl border border-border bg-card p-6 shadow-card mb-6">
+          <div className="rounded-xl border border-border bg-card p-4 sm:p-6 shadow-card mb-6">
             <h2 className="font-display text-lg font-semibold text-card-foreground mb-4">Personal Information</h2>
             <div className="space-y-4">
               <div>

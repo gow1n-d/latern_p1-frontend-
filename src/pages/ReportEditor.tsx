@@ -18,18 +18,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { exportReportToPDF, exportReportToWord } from "@/lib/exportReport";
 import MermaidBlock from "@/components/MermaidBlock";
 import { parseDocx, parseMultipleImages } from "@/lib/documentParser";
-import { distributeAssets } from "@/lib/ai";
-
-// ── AI generation for report sections ──
-const NVIDIA_API_KEY = import.meta.env.VITE_NVIDIA_API_KEY || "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";
-const NVIDIA_BASE_URL = "/api/nvidia/v1";
-const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b";
-const FALLBACK_MODELS = [
-  NVIDIA_MODEL,
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "minimaxai/minimax-m3.1-flash",
-  "mistralai/mistral-large-4-1t-a52b",
-];
+import { distributeAssets, NVIDIA_API_KEY, NVIDIA_BASE_URL, NVIDIA_MODEL, FALLBACK_MODELS } from "@/lib/ai";
 
 function stripMarkdownReport(text: string): string {
   // Allow markdown tables and mermaid code blocks.
@@ -70,6 +59,11 @@ Do NOT output plain text if a diagram or table would better represent the data.`
     const prompt = `Write the "${params.section}" section for a ${params.templateName} titled: "${params.title}".${metaContext}${ctx}
 Write detailed, professional report content. No meta-commentary or filler. Output only the section content.`;
 
+    if (!NVIDIA_API_KEY) {
+      opts.onError("NVIDIA API key is missing. Set VITE_NVIDIA_API_KEY in your deployment environment.");
+      return;
+    }
+
     const models = [NVIDIA_MODEL, ...FALLBACK_MODELS.filter(m => m !== NVIDIA_MODEL)];
     let lastError = "Generation failed";
 
@@ -87,13 +81,29 @@ Write detailed, professional report content. No meta-commentary or filler. Outpu
           }),
         });
 
+        const contentType = resp.headers.get("content-type") || "";
+        if (resp.ok && contentType.includes("text/html")) {
+          opts.onError("AI proxy endpoint (/api/nvidia) returned HTML instead of a stream. Configure proxy rewrites on your live host.");
+          return;
+        }
+
         if (!resp.ok || !resp.body) {
           const text = await resp.text();
+          if (resp.status === 401 || resp.status === 403) {
+            opts.onError("NVIDIA API key is invalid or unauthorized (403). Please rotate VITE_NVIDIA_API_KEY in your environment settings.");
+            return;
+          }
           try {
             const errObj = JSON.parse(text);
             lastError = errObj.error?.message || errObj.detail || errObj.title || lastError;
           } catch {
-            lastError = resp.status === 429 ? "Rate limit reached. Trying fallback..." : `Status ${resp.status}`;
+            lastError = text.trim().startsWith("<!")
+              ? "AI proxy endpoint (/api/nvidia) is unavailable on this host."
+              : (resp.status === 429 ? "Rate limit reached. Trying fallback..." : `Status ${resp.status}`);
+          }
+          if (text.trim().startsWith("<!")) {
+            opts.onError(lastError);
+            return;
           }
           console.warn(`Report model ${model} failed (${resp.status}): ${lastError}. Trying fallback...`);
           continue;
@@ -669,15 +679,15 @@ export default function ReportEditor() {
     const inputClass = "w-full rounded-lg border border-input bg-card px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
     const selectedTemplateName = REPORT_TEMPLATES.find(t => t.id === selectedTemplate)?.name || "";
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <motion.div className="max-w-2xl w-full" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="min-h-[100dvh] bg-background flex items-start sm:items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <motion.div className="max-w-2xl w-full py-2 sm:py-0" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center gap-3 mb-2">
-            <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
               <FileText className="h-5 w-5 text-accent" />
             </div>
-            <h1 className="font-display text-3xl font-bold text-foreground">Report Details</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground">Report Details</h1>
           </div>
-          <p className="text-muted-foreground mb-8 ml-[52px]">
+          <p className="text-muted-foreground text-sm sm:text-base mb-6 sm:mb-8 ml-0 sm:ml-[52px]">
             Provide context so AI can generate better content for your <strong>{selectedTemplateName}</strong>.
           </p>
 
@@ -776,12 +786,12 @@ export default function ReportEditor() {
   const renderPaperView = () => {
     const titleContent = sections.find(s => s.id === "title")?.content || "Untitled Report";
     return (
-      <div className="flex-1 overflow-y-auto bg-muted/40">
-        <div className="max-w-[210mm] mx-auto my-8 bg-white dark:bg-card shadow-xl rounded-lg overflow-hidden" style={{ minHeight: "297mm" }}>
+      <div className="flex-1 overflow-y-auto overflow-x-auto bg-muted/40 px-2 sm:px-4">
+        <div className="w-full max-w-[210mm] mx-auto my-3 sm:my-8 bg-white dark:bg-card shadow-xl rounded-lg overflow-hidden" style={{ minHeight: "297mm" }}>
           {/* Title page */}
-          <div className="flex flex-col items-center justify-center px-12 pt-32 pb-16 border-b border-border">
-            <span className="text-xs font-semibold tracking-[0.3em] text-muted-foreground uppercase mb-4">{templateName}</span>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-foreground text-center max-w-xl mb-6 leading-tight">
+          <div className="flex flex-col items-center justify-center px-5 pt-16 pb-10 sm:px-12 sm:pt-32 sm:pb-16 border-b border-border">
+            <span className="text-xs font-semibold tracking-[0.3em] text-muted-foreground uppercase mb-4 text-center">{templateName}</span>
+            <h1 className="font-display text-2xl sm:text-4xl font-bold text-foreground text-center max-w-xl mb-6 leading-tight">
               {titleContent}
             </h1>
             {reportMeta.authorName && (
@@ -796,7 +806,7 @@ export default function ReportEditor() {
           </div>
 
           {/* Sections */}
-          <div className="px-12 py-10">
+          <div className="px-5 py-6 sm:px-12 sm:py-10">
             {sections.filter(s => s.id !== "title" && s.content.trim()).map((sec, idx) => (
               <div key={sec.id} className="mb-8">
                 <h2 className="font-display text-lg font-bold text-foreground uppercase tracking-wide mb-3 pb-1 border-b border-border/50">
@@ -922,16 +932,44 @@ export default function ReportEditor() {
       {/* Main content */}
       <main className="flex-1 flex flex-col overflow-hidden">
         {/* Mobile header */}
-        <div className="md:hidden flex items-center justify-between border-b border-border bg-card px-3 py-2">
-          <button onClick={() => setShowMobileSections(true)} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <Menu className="h-4 w-4" />
-            <span className="font-medium text-foreground truncate max-w-[120px]">{currentSection?.label}</span>
+        <div className="md:hidden flex items-center justify-between gap-1.5 border-b border-border bg-card px-2.5 py-2 shrink-0">
+          <button onClick={() => setShowMobileSections(true)} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground min-w-0 flex-1">
+            <Menu className="h-4 w-4 shrink-0" />
+            <span className="font-medium text-foreground truncate">{currentSection?.label}</span>
           </button>
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-muted-foreground">{filledSections}/{sections.length}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center rounded-lg border border-border bg-muted p-0.5">
+              <button
+                onClick={() => setViewMode("edit")}
+                className={`rounded-md px-1.5 py-1 text-[11px] font-medium ${viewMode === "edit" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+              >
+                Edit
+              </button>
+              <button
+                onClick={() => setViewMode("paper")}
+                className={`rounded-md px-1.5 py-1 text-[11px] font-medium ${viewMode === "paper" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+              >
+                Paper
+              </button>
+            </div>
             <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleManualSave} disabled={isSaving || !reportId}>
               <Save className="h-3 w-3" />
             </Button>
+            <div className="relative">
+              <Button variant="hero" size="sm" className="h-7 px-2 text-xs" onClick={() => setShowExportMenu(!showExportMenu)} disabled={isExporting}>
+                {isExporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+              </Button>
+              {showExportMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-border bg-card shadow-lg z-50 py-1">
+                    <button onClick={handleExportPDF} className="w-full text-left px-4 py-2 text-sm text-foreground hover:bg-muted">PDF</button>
+                    <button onClick={handleExportWord} className="w-full text-left px-4 py-2 text-sm text-foreground hover:bg-muted">Word (.docx)</button>
+                    <button onClick={handleExportText} className="w-full text-left px-4 py-2 text-sm text-foreground hover:bg-muted">Text (.txt)</button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -964,7 +1002,7 @@ export default function ReportEditor() {
               <Copy className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Save status */}
             <span className="text-xs text-muted-foreground hidden sm:flex items-center gap-1">
               {isSaving ? (
@@ -1148,6 +1186,38 @@ export default function ReportEditor() {
         )}
       </main>
 
+      {/* Mobile bottom action bar */}
+      <div className="md:hidden border-t border-border bg-card px-2 py-1.5 shrink-0 safe-area-bottom">
+        <div className="flex items-center justify-around gap-1">
+          {canGenerate && viewMode !== "paper" && (
+            <button
+              onClick={handleGenerateSection}
+              disabled={isBusy}
+              className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-accent hover:bg-accent/10 transition-colors disabled:opacity-40"
+            >
+              {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+              <span className="text-[10px] font-medium">AI Generate</span>
+            </button>
+          )}
+          <button
+            onClick={handleCompleteEntireReport}
+            disabled={isBusy}
+            className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-accent hover:bg-accent/10 transition-colors disabled:opacity-40"
+          >
+            {isCompletingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            <span className="text-[10px] font-medium">Complete</span>
+          </button>
+          <button
+            onClick={() => smartImportRef.current?.click()}
+            disabled={isSmartImporting}
+            className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40"
+          >
+            {isSmartImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+            <span className="text-[10px] font-medium">Import</span>
+          </button>
+        </div>
+      </div>
+
       {/* Mobile sections drawer */}
       <AnimatePresence>
         {showMobileSections && (
@@ -1158,7 +1228,7 @@ export default function ReportEditor() {
               onClick={() => setShowMobileSections(false)}
             />
             <motion.div
-              className="fixed inset-y-0 left-0 w-72 bg-card border-r border-border z-50 md:hidden flex flex-col"
+              className="fixed inset-y-0 left-0 w-[85vw] max-w-72 bg-card border-r border-border z-50 md:hidden flex flex-col"
               initial={{ x: -288 }} animate={{ x: 0 }} exit={{ x: -288 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
             >
@@ -1200,8 +1270,14 @@ export default function ReportEditor() {
                   </div>
                 ))}
               </nav>
-              <div className="border-t border-border p-3">
-                <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
+              <div className="border-t border-border p-3 space-y-2">
+                <Button variant="ghost" size="sm" className="w-full justify-start gap-2" onClick={() => { handleAddSection(); }}>
+                  <Plus className="h-4 w-4" /> Add Section
+                </Button>
+                <Button variant="outline" size="sm" className="w-full justify-start gap-2 text-accent border-accent/30" onClick={() => { setShowMobileSections(false); smartImportRef.current?.click(); }} disabled={isSmartImporting}>
+                  <FileUp className="h-4 w-4" /> Smart Import
+                </Button>
+                <div className="flex justify-between text-xs text-muted-foreground mb-1.5 pt-1">
                   <span>Progress</span>
                   <span>{filledSections}/{sections.length}</span>
                 </div>
