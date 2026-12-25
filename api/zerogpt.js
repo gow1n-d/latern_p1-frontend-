@@ -16,7 +16,7 @@ export default async function handler(req) {
     });
   }
 
-  const apiKey = process.env.ZEROGPT_API_KEY || process.env.VITE_ZEROGPT_API_KEY;
+  const apiKey = (process.env.ZEROGPT_API_KEY || process.env.VITE_ZEROGPT_API_KEY || "").trim();
   if (!apiKey) {
     return new Response(
       JSON.stringify({
@@ -29,6 +29,9 @@ export default async function handler(req) {
     );
   }
 
+  const isBodyMethod = req.method !== "GET" && req.method !== "HEAD";
+  const body = isBodyMethod ? await req.text() : undefined;
+
   let upstream;
   try {
     upstream = await fetch(`https://api.zerogpt.com/${path}`, {
@@ -37,7 +40,7 @@ export default async function handler(req) {
         "Content-Type": req.headers.get("content-type") || "application/json",
         ApiKey: apiKey,
       },
-      body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+      body,
     });
   } catch (err) {
     return new Response(

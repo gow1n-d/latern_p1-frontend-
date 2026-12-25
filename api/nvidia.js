@@ -10,13 +10,13 @@ export default async function handler(req) {
   const reqUrl = new URL(req.url);
   const path = (reqUrl.searchParams.get("path") || "").replace(/^\/+/, "");
   if (!ALLOWED_PATHS.has(path)) {
-    return new Response(JSON.stringify({ error: "Endpoint not allowed" }), {
+    return new Response(JSON.stringify({ error: { message: "Endpoint not allowed" } }), {
       status: 404,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  const apiKey = process.env.NVIDIA_API_KEY || process.env.VITE_NVIDIA_API_KEY;
+  const apiKey = (process.env.NVIDIA_API_KEY || process.env.VITE_NVIDIA_API_KEY || "").trim();
   if (!apiKey) {
     return new Response(
       JSON.stringify({
@@ -29,19 +29,23 @@ export default async function handler(req) {
     );
   }
 
+  const isBodyMethod = req.method !== "GET" && req.method !== "HEAD";
+  const body = isBodyMethod ? await req.text() : undefined;
+
   const headers = {
     Authorization: `Bearer ${apiKey}`,
     Accept: req.headers.get("accept") || "application/json",
   };
-  const contentType = req.headers.get("content-type");
-  if (contentType) headers["Content-Type"] = contentType;
+  if (isBodyMethod) {
+    headers["Content-Type"] = req.headers.get("content-type") || "application/json";
+  }
 
   let upstream;
   try {
     upstream = await fetch(`https://integrate.api.nvidia.com/${path}`, {
       method: req.method,
       headers,
-      body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+      body,
     });
   } catch (err) {
     return new Response(

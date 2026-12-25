@@ -79,7 +79,12 @@ Write a thorough, well-cited academic literature review. Synthesize across all p
         if (!resp.ok || !resp.body) {
           const text = await resp.text();
           if (resp.status === 401 || resp.status === 403 || resp.status === 503) {
-            opts.onError("NVIDIA API key is missing, invalid, or unauthorized. Set a valid NVIDIA_API_KEY in your server environment settings.");
+            try {
+              const errObj = JSON.parse(text);
+              opts.onError(errObj.error?.message || "NVIDIA API key is missing, invalid, or unauthorized. Set a valid NVIDIA_API_KEY in your server environment settings.");
+            } catch {
+              opts.onError("NVIDIA API key is missing, invalid, or unauthorized. Set a valid NVIDIA_API_KEY in your server environment settings.");
+            }
             return;
           }
           try {

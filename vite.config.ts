@@ -7,8 +7,8 @@ import { componentTagger } from "lovable-tagger";
 export default defineConfig(({ mode }) => {
   // Load server-side env vars (including non-VITE_ secrets) for local dev proxy only
   const env = loadEnv(mode, process.cwd(), "");
-  const nvidiaKey = env.NVIDIA_API_KEY || env.VITE_NVIDIA_API_KEY || "";
-  const zerogptKey = env.ZEROGPT_API_KEY || env.VITE_ZEROGPT_API_KEY || "";
+  const nvidiaKey = (env.NVIDIA_API_KEY || env.VITE_NVIDIA_API_KEY || "").trim();
+  const zerogptKey = (env.ZEROGPT_API_KEY || env.VITE_ZEROGPT_API_KEY || "").trim();
 
   return {
     server: {
