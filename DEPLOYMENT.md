@@ -42,7 +42,7 @@ When deploying to your hosting provider, you must configure the following **Envi
 | `VITE_SUPABASE_PROJECT_ID` | `<your-project-id>` | Supabase unique project reference |
 | `NVIDIA_API_KEY` | *Your NVIDIA Integrate API Key* | **Server-side only** (used by `api/nvidia.js` and Vite dev proxy; never bundled into browser JS) |
 | `ZEROGPT_API_KEY` | *Optional ZeroGPT API Key* | **Server-side only** (used by `api/zerogpt.js` and Vite dev proxy; never bundled into browser JS) |
-| `VITE_NVIDIA_MODEL` | `nvidia/nemotron-3.5-bolt-e4b` | Optional model override |
+| `VITE_NVIDIA_MODEL` | `poolside/laguna-xs-2.1` | Optional model override |
 
 ### 3. Deploying to Vercel (Recommended)
 1. Import your repository into the **Vercel Dashboard**.

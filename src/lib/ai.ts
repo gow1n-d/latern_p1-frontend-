@@ -1,12 +1,12 @@
 // Keys are injected server-side by Vercel Edge proxies (api/nvidia.js, api/zerogpt.js)
 // or Vite's local dev proxy so secrets are never bundled into browser JavaScript.
 export const NVIDIA_BASE_URL = "/api/nvidia/v1";
-export const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b";
+export const NVIDIA_MODEL = import.meta.env.VITE_NVIDIA_MODEL || "poolside/laguna-xs-2.1";
 export const FALLBACK_MODELS = [
-  NVIDIA_MODEL,
+  "poolside/laguna-xs-2.1",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "minimaxai/minimax-m3.1-flash",
-  "nvidia/nemotron-3-ultra-550b-a55b",
 ];
 
 function formatAiHttpError(status: number, rawText: string, fallback: string): string {
